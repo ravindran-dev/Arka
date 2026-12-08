@@ -130,3 +130,11 @@ Plasma Wayland session → arkad already active (system service since early boot
   bootupd on this base has no systemd-boot component. PCRs 0–10 measured today.
 - No fs-verity in el10-era investigation; Fedora 42 kernel has it but per-file
   verity pinning in composefs isn't wired yet (structural immutability only).
+
+## Archon integration (development)
+
+Archon is pinned as an independent source dependency in `vendor/archon`.
+`archon-service` provides a separate unprivileged package inventory and image
+status interface; Capsule consumes live status over D-Bus. Image package
+mutations are disabled. See [integration status](ARCHON-INTEGRATION.md) for
+implemented methods, trust boundaries and outstanding release validation.

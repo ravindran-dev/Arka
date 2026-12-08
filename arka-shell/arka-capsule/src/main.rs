@@ -1,4 +1,5 @@
 mod install;
+mod archon;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -194,6 +195,8 @@ fn build_ui(app: &adw::Application) {
 
     let hb = adw::HeaderBar::new();
     hb.set_title_widget(Some(&switcher));
+
+    stack.add_titled(&archon::page(), Some("os-image"), "OS Image");
 
     // ── Tab 1: Apps ─────────────────────────────────────────────────────────
     let apps_page = build_apps_tab(&installed, &favorites);

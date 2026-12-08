@@ -1,0 +1,22 @@
+name: Archon integration
+on:
+  pull_request:
+    paths: ['vendor/archon', 'archon-service/**', 'integrations/archon/**', '.github/workflows/archon.yml', 'Containerfile', 'scripts/check-archon-integration.py', 'CONTRIBUTING.md']
+  push:
+    paths: ['vendor/archon', 'archon-service/**', 'integrations/archon/**', '.github/workflows/archon.yml', 'Containerfile', 'scripts/check-archon-integration.py', 'CONTRIBUTING.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: python3 scripts/check-archon-integration.py
+      - run: cargo test --locked --manifest-path vendor/archon/Cargo.toml -p archon-distro
+      - run: cargo test --locked --manifest-path vendor/archon/Cargo.toml -p archon-cli --bin archon
+      - run: cargo test --locked --manifest-path archon-service/Cargo.toml
+      - run: cargo build --locked --release --manifest-path vendor/archon/Cargo.toml -p archon-cli --bin archon
+      - run: vendor/archon/target/release/archon --help

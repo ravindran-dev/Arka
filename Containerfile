@@ -54,12 +54,28 @@ RUN git clone --quiet --depth 1 --branch "$VARA_TAG" https://github.com/thulasir
     cd /src && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VARA_TAG#v}" -o /out/vara ./cmd/vara && \
     cp -r /src/web /out/hub && rm -f /out/hub/README.md
 
+# Archon uses Fedora glibc, matching the runtime; source is a pinned gitlink.
+FROM docker.io/fedora:${FEDORA_VERSION} AS archon-builder
+RUN dnf install -y rust cargo gcc pkgconf-pkg-config && dnf clean all
+COPY vendor/archon/ /build/archon/
+WORKDIR /build/archon
+RUN cargo build --locked --release -p archon-cli --bin archon && \
+    strip target/release/archon && target/release/archon --help
+COPY archon-service/ /build/archon-service/
+COPY vendor/archon/crates/archon-distro/src/image.rs /build/vendor/archon/crates/archon-distro/src/image.rs
+RUN cargo build --locked --release --manifest-path /build/archon-service/Cargo.toml
+
 # Staging stages for the small, often-edited files and the built binaries,
 # laid out at their final paths. Each COPY into the 11 GB bootc image costs
 # about a minute and a half (the layer diff walks the whole image), so the
 # final stage takes each tree in ONE step instead of ~35. COPY into an empty
 # stage is near-instant.
 FROM scratch AS files
+COPY --from=archon-builder /build/archon/target/release/archon /usr/bin/archon
+COPY --from=archon-builder /build/archon-service/target/release/arka-archon-service /usr/libexec/arka-archon-service
+COPY integrations/archon/source-revision /usr/share/arkaos/archon-source-revision
+COPY archon-service/archon-service.service /usr/lib/systemd/system/archon-service.service
+COPY archon-service/org.arka.Archon1.conf /usr/share/dbus-1/system.d/org.arka.Archon1.conf
 COPY firewalld/arkaos.xml /usr/lib/firewalld/zones/arkaos.xml
 COPY kernel/10-arkaos-hardening.toml /usr/lib/bootc/kargs.d/10-arkaos-hardening.toml
 COPY kernel/60-arkaos-hardening.conf /usr/lib/sysctl.d/60-arkaos-hardening.conf
@@ -622,7 +638,7 @@ RUN sed -i 's/^DefaultZone=.*/DefaultZone=arkaos/' /etc/firewalld/firewalld.conf
     printf '\n# ArkaOS: also ask these time servers by address. With a dead clock battery the date\n# starts wrong, DNS then rejects every answer, and a time service that needs DNS\n# can never fix the date. Cloudflare and Google answer on fixed addresses.\nserver 162.159.200.1 iburst\nserver 162.159.200.123 iburst\nserver 216.239.35.0 iburst\nserver 216.239.35.4 iburst\n' >> /etc/chrony.conf && \
     mkdir -p /usr/share/arkaos/arkasetup && \
     cp -a /var/home/arkasetup/.bash_profile /var/home/arkasetup/.hushlogin /usr/share/arkaos/arkasetup/ && \
-    systemctl enable arkad.service arka-pulsed.service arka-rtc-mode.service arka-dns-after-clock.service
+    systemctl enable archon-service.service arkad.service arka-pulsed.service arka-rtc-mode.service arka-dns-after-clock.service
 
 # Built binaries go in LAST: they change on every Rust edit, and anything after
 # a changed layer rebuilds. Units and configs that reference them are installed
@@ -637,3 +653,10 @@ RUN chmod 755 /usr/bin/arkad /usr/bin/arka-pulsed /usr/bin/arka-oobe \
       /usr/bin/arka-settings-gtk /usr/bin/arka-welcome /usr/bin/arka-sound \
       /usr/bin/arka-bluetooth /usr/bin/arka-privacy-tray /usr/bin/arka-privacy-dots && \
     bootc container lint
+
+# Fail the image build if a linked runtime dependency is absent.
+RUN /usr/bin/archon --help >/dev/null && \
+    /usr/bin/archon capabilities && \
+    test -x /usr/libexec/arka-archon-service && \
+    ldd /usr/libexec/arka-archon-service > /tmp/archon-libraries && \
+    ! grep 'not found' /tmp/archon-libraries
