@@ -25,7 +25,12 @@ def check(base=None):
     if modules != "https://github.com/ravindran-dev/archon.git":
         raise ValueError("unexpected Archon source URL")
     # Keep existing distro command implementations outside this contribution.
-    upstream = "dbe9ceb"
+    # Full SHA: CI fetches exactly this commit, since the submodule clone is shallow.
+    upstream = "dbe9ceb778c93f746ef415454897ecdbc4a0acff"
+    if subprocess.run(["git", "cat-file", "-e", f"{upstream}^{{commit}}"], cwd=source,
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        raise ValueError(f"upstream base {upstream} is not in vendor/archon; "
+                         f"run: git -C vendor/archon fetch --depth=1 origin {upstream}")
     changed = git("diff", "--name-only", upstream, expected, cwd=source).splitlines()
     if any(p.startswith("crates/archon-distro/src/backend/") or p == "crates/archon-distro/src/backend.rs" for p in changed):
         raise ValueError("pin changes existing native backend implementations; separate review required")
